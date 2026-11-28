@@ -1,0 +1,41 @@
+name: blend-bot
+
+on:
+  schedule:
+    # Every 30 min, 12:30-20:30 UTC, Mon-Fri. Covers the US session in both summer and winter
+    # time. Only one run trades at a time (see concurrency); extra runs exit in seconds.
+    - cron: "0,30 12-20 * * 1-5"
+  workflow_dispatch: {}
+
+concurrency:
+  group: blend-bot
+  cancel-in-progress: false        # never kill a trading run; the next run waits its turn
+
+permissions:
+  contents: write                  # to commit the daily trade log
+
+jobs:
+  trade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355           # GitHub's hard limit is 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Trade
+        env:
+          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
+          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+          APCA_BASE_URL: https://paper-api.alpaca.markets
+        run: python blend_bot.py --max-minutes 340
+      - name: Commit logs
+        if: always()
+        run: |
+          git config user.name "blend-bot"
+          git config user.email "blend-bot@users.noreply.github.com"
+          git add logs || true
+          git diff --cached --quiet || git commit -m "trade log $(date -u +%F)"
+          git pull --rebase --autostash || true
+          git push || true
