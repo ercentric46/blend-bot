@@ -1,10 +1,7 @@
 name: blend-bot
 
 on:
-  schedule:
-    # Every 30 min, 12:30-20:30 UTC, Mon-Fri. Covers the US session in both summer and winter
-    # time. Only one run trades at a time (see concurrency); extra runs exit in seconds.
-    - cron: "0,30 12-20 * * 1-5"
+  # Started by cron-job.org (09:15 and 14:45 America/New_York, Mon-Fri) via workflow_dispatch.
   workflow_dispatch: {}
 
 concurrency:
