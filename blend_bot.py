@@ -222,7 +222,7 @@ def main():
     api = Alpaca()
     os.makedirs(LOGDIR, exist_ok=True)
     today = dt.datetime.now(ET).date()
-    logf = os.path.join(LOGDIR, f"{today}.csv")
+    logf = os.path.join(LOGDIR, f"{today}-run{os.environ.get('GITHUB_RUN_NUMBER', 'local')}.csv")  # one file per run: no git clashes
     def log(msg):
         print(f"{dt.datetime.now(ET):%H:%M:%S} {msg}", flush=True)
 
