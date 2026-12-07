@@ -229,6 +229,19 @@ def _reconcile(api, target, log):
     return api.position()
 
 
+# =====================================================================  Telegram
+def tg(text):
+    """Send a Telegram message if TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are set. Never raises."""
+    tok, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if not tok or not chat:
+        return
+    try:
+        requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
+                      json=dict(chat_id=chat, text=text), timeout=10)
+    except Exception:
+        pass
+
+
 # =====================================================================  main loop
 def main():
     ap = argparse.ArgumentParser()
@@ -276,6 +289,7 @@ def main():
     hold = int(W_HOLD * E / (ctx["pc"] if ctx else float(prior[-1][-1, 3])))
     log(f"equity {E:,.0f}  hold {hold} sh  " + (f"ATR {ctx['atr']:.2f} dvol {ctx['dvol']:.4f}" if ctx else ""))
 
+    start_sent = False
     new_file = not os.path.exists(logf)
     with open(logf, "a", newline="") as fh:
         w = csv.writer(fh)
@@ -317,8 +331,19 @@ def main():
             w.writerow([f"{now:%H:%M:%S}", 0 if x is None else len(x), round(px, 2), hold,
                         round(orb, 1), round(noi, 1), target, pos, round(equity, 2), note.strip()])
             fh.flush()
+            if not start_sent and now < o_et + dt.timedelta(minutes=10):
+                start_sent = True
+                tg(f"blend-bot: session started {today}\n"
+                   f"QQQ {px:.2f} | equity ${E:,.0f}\n"
+                   f"hold {hold} sh, ORB {orb:+.0f} sh, noise {noi:+.0f} sh -> target {target}")
             log(f"px {px:.2f} orb {orb:+.1f} noise {noi:+.1f} target {target} pos {pos} {note}")
             if now >= flat_at:
+                pnl = equity - E
+                q0 = float(x[0, 0]) if x is not None else float("nan")
+                tg(f"blend-bot: session closed {today}\n"
+                   f"day P&L {pnl:+,.0f} USD ({pnl / E * 100:+.2f}%) | equity ${equity:,.0f}\n"
+                   f"QQQ {q0:.2f} -> {px:.2f} ({(px / q0 - 1) * 100:+.2f}%)\n"
+                   f"overnight position {pos} sh (hold {hold})")
                 log("done for the day"); break
             nxt = minute + dt.timedelta(minutes=1, seconds=5)
             # --- between minute decisions: poll the last trade every ~10 s so ORB stops/targets
