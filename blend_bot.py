@@ -198,7 +198,24 @@ class Alpaca:
 
 
 def reconcile(api, target, log):
+    """Bring the QQQ position to target. Never raises: a failed order is logged and
+    retried at the next check, so one rejection can't stop the bot mid-session."""
+    try:
+        return _reconcile(api, target, log)
+    except Exception as e:
+        log(f"reconcile failed, will retry next check: {e}")
+        try:
+            return api.position()
+        except Exception:
+            return None
+
+
+def _reconcile(api, target, log):
     api.cancel_open()
+    for _ in range(20):                                       # wait until cancels have cleared,
+        if not api.get("/v2/orders", status="open", symbols=SYM):   # or shares stay "held" and a
+            break                                             # new sell is rejected
+        time.sleep(0.5)
     cur = api.position()
     if cur == target:
         return cur
@@ -265,6 +282,7 @@ def main():
         if new_file:
             w.writerow(["time_et", "bars", "price", "hold", "orb_sh", "noise_sh", "target", "position", "equity", "note"])
         while True:
+          try:
             now = dt.datetime.now(ET)
             if time.time() > t_end:
                 log("max-minutes reached, exiting without flattening (next run resumes)"); break
@@ -321,6 +339,10 @@ def main():
                                 round(noi, 1), t2, pos, "", "intra-minute exit"]); fh.flush()
                     log(f"intra-minute exit: px {extra[-1]:.2f} target {target} -> {t2}")
                     target, orb = t2, orb2
+            time.sleep(max(1, (nxt - dt.datetime.now(ET)).total_seconds()))
+          except Exception as e:                              # log, wait for the next minute, carry on
+            log(f"error this minute, continuing: {e!r}")
+            nxt = dt.datetime.now(ET).replace(second=0, microsecond=0) + dt.timedelta(minutes=1, seconds=5)
             time.sleep(max(1, (nxt - dt.datetime.now(ET)).total_seconds()))
 
 
